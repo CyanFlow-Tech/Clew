@@ -114,7 +114,6 @@ pub(crate) struct RawGraph {
 #[derive(Clone, Default)]
 pub(crate) struct GlobalIndex {
     pub(crate) by_name: Option<Arc<BTreeMap<String, Vec<String>>>>,
-    pub(crate) by_method: Option<Arc<BTreeMap<String, Vec<String>>>>,
     pub(crate) by_class: Option<Arc<BTreeMap<String, Vec<String>>>>,
     pub(crate) by_qualname: Option<Arc<BTreeMap<String, Vec<String>>>>,
 }

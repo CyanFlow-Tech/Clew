@@ -5,7 +5,8 @@ use super::super::model::*;
 use crate::card::CardId;
 use super::builder::Builder;
 use super::types::*;
-pub(crate) mod kinds;
+pub(crate) mod attr;
+mod kinds;
 
 use kinds::{bind_args, Caller, Resolver};
 
@@ -26,33 +27,6 @@ impl Builder {
                 }
                 map
             }),
-        };
-
-        let (by_module_method, local_by_method) = {
-            let mut local: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-            let mut global: BTreeMap<String, Vec<String>> = BTreeMap::new();
-            for ((module, _class), ms) in &self.graph.methods {
-                for (name, id) in ms {
-                    local
-                        .entry((module.clone(), name.clone()))
-                        .or_default()
-                        .push(id.clone());
-                    global.entry(name.clone()).or_default().push(id.clone());
-                }
-            }
-            for v in local.values_mut() {
-                v.sort();
-                v.dedup();
-            }
-            for v in global.values_mut() {
-                v.sort();
-                v.dedup();
-            }
-            (local, global)
-        };
-        let by_method: Arc<BTreeMap<String, Vec<String>>> = match &self.global.by_method {
-            Some(shared) => shared.clone(),
-            None => Arc::new(local_by_method),
         };
 
         let mut card_locals: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -104,8 +78,6 @@ impl Builder {
                 let resolver = Resolver {
                     b: self,
                     by_name: by_name.as_ref(),
-                    by_module_method: &by_module_method,
-                    by_method: by_method.as_ref(),
                     card_locals: &card_locals,
                     class_attrs: &class_attrs,
                 };
@@ -227,3 +199,4 @@ impl Builder {
         None
     }
 }
+

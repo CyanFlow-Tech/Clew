@@ -142,7 +142,9 @@ pub(crate) fn classify(src: &[u8], func: Node) -> Callee {
                             return plain(attr_name, CallKind::SelfAttr, Some(text(ia)));
                         }
                     }
-                    plain(attr_name, CallKind::Attr, None)
+                    // `os.environ.setdefault()`：接收者是属性链，原文要带上，
+                    // 解析器才能看出根上那个名字是不是项目外的模块
+                    plain(attr_name, CallKind::Attr, chain_text(src, o))
                 }
                 // `Path().resolve()`：接收者是构造调用，类型能直接读出来
                 Some(o) if o.kind() == "call" => Callee {
@@ -155,6 +157,21 @@ pub(crate) fn classify(src: &[u8], func: Node) -> Callee {
             }
         }
         _ => plain(None, CallKind::Other, None),
+    }
+}
+
+/// 把 `a.b.c` 这样的纯属性链还原成原文；中间夹了调用、下标之类就返回 None。
+fn chain_text(src: &[u8], node: Node) -> Option<String> {
+    match node.kind() {
+        "identifier" => node.utf8_text(src).ok().map(|s| s.to_string()),
+        "attribute" => {
+            let obj = node.child_by_field_name("object")?;
+            let attr = node.child_by_field_name("attribute")?;
+            let head = chain_text(src, obj)?;
+            let tail = attr.utf8_text(src).ok()?;
+            Some(format!("{head}.{tail}"))
+        }
+        _ => None,
     }
 }
 

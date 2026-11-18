@@ -34,9 +34,9 @@ pub(crate) struct Resolution {
 }
 
 pub(crate) struct Caller<'a> {
-    from: &'a str,
-    module: String,
-    qualname: Option<String>,
+    pub(crate) from: &'a str,
+    pub(crate) module: String,
+    pub(crate) qualname: Option<String>,
 }
 
 impl<'a> Caller<'a> {
@@ -74,8 +74,6 @@ pub(crate) fn bind_args(
 pub(crate) struct Resolver<'a> {
     pub(crate) b: &'a Builder,
     pub(crate) by_name: &'a BTreeMap<String, Vec<String>>,
-    pub(crate) by_module_method: &'a BTreeMap<(String, String), Vec<String>>,
-    pub(crate) by_method: &'a BTreeMap<String, Vec<String>>,
     pub(crate) card_locals: &'a BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) class_attrs: &'a BTreeMap<String, BTreeMap<String, String>>,
 }
@@ -115,19 +113,52 @@ impl Resolver<'_> {
             return r;
         };
         r.chosen = Some(mid.clone());
-        let cands = self
-            .by_module_method
-            .get(&(caller.module.clone(), raw.target.clone()));
-        match cands.map(|c| c.len()).unwrap_or(0) {
-            n if n > 1 => {
-                r.conf = Confidence::Poly;
-                r.candidates = cands
-                    .map(|c| c.iter().take(MAX_CANDIDATES).cloned().collect())
-                    .unwrap_or_default();
-            }
-            _ => r.conf = Confidence::Exact,
+        // `self.m()` 只在自己的类里确定。同模块里另一个类也叫这个名字不算候选，
+        // 除非它是本类的子类并覆盖了它——那才是真的多重分派。
+        let overrides = self.subclass_overrides(mid, &raw.target);
+        if overrides.is_empty() {
+            r.conf = Confidence::Exact;
+        } else {
+            r.conf = Confidence::Poly;
+            r.candidates = overrides.into_iter().take(MAX_CANDIDATES).collect();
         }
         r
+    }
+
+    /// 找出继承自 `mid` 所在类、并且自己定义了同名方法的那些（只看这一批已解析的
+    /// 类图；图里没有就当作没有覆盖，宁可少报候选，不要拿同模块的兄弟类充数）。
+    pub(crate) fn subclass_overrides(&self, mid: &str, name: &str) -> Vec<String> {
+        let Some(base_cls) = CardId::parse(mid) else {
+            return Vec::new();
+        };
+        let base_short = base_cls.qualname();
+        let mut out = Vec::new();
+        for (id, (_module, bases)) in &self.b.graph.class_bases {
+            if id == &base_cls.clone().into_string() {
+                continue;
+            }
+            let inherits = bases
+                .iter()
+                .any(|b| b.rsplit('.').next().unwrap_or(b) == base_short);
+            if !inherits {
+                continue;
+            }
+            let Some(cid) = CardId::parse(id) else {
+                continue;
+            };
+            if let Some(found) = self
+                .b
+                .graph
+                .methods
+                .get(&(cid.module().to_string(), cid.qualname().to_string()))
+                .and_then(|m| m.get(name))
+            {
+                out.push(found.clone());
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
     }
 
     pub(crate) fn self_attr(&self, raw: &RawCall, caller: &Caller) -> Resolution {
@@ -164,104 +195,32 @@ impl Resolver<'_> {
         r
     }
 
-    pub(crate) fn attr(&self, raw: &RawCall, caller: &Caller) -> Resolution {
-        let mut r = Resolution::default();
-        self.attr_from_locals(raw, caller, &mut r);
-        if r.chosen.is_none() {
-            self.attr_from_import(raw, caller, &mut r);
+    /// 没导入的名字只可能来自本文件的某个作用域：先看调用点所在卡片自己（同函数内
+    /// 定义的嵌套函数），再一层层往外，最后才是模块级。不跨文件——那是运行时
+    /// NameError，猜别的模块里的同名函数只会造出假边。
+    ///
+    /// 不按定义行号过滤：函数体是延迟执行的，`def a(): return b()` 写在 `def b()`
+    /// 前面照样能跑；行号顺序只有在模块顶层代码里才成立，那种写法几乎没有。
+    pub(crate) fn scope_lookup(&self, caller: &Caller, name: &str) -> Option<String> {
+        let mut scope = caller.qualname.as_deref().unwrap_or("");
+        if scope == crate::card::MODULE_ENTRY_QUALNAME {
+            scope = "";
         }
-        if r.chosen.is_none() {
-            self.attr_from_ctor(raw, caller, &mut r);
-        }
-        if r.chosen.is_none() {
-            self.attr_by_method(raw, &mut r);
-        }
-        r
-    }
-
-    pub(crate) fn attr_from_locals(&self, raw: &RawCall, caller: &Caller, r: &mut Resolution) {
-        let Some(recv) = &raw.recv else {
-            return;
-        };
-        let Some(target_cls) = self
-            .card_locals
-            .get(caller.from)
-            .and_then(|m| m.get(recv))
-            .cloned()
-        else {
-            return;
-        };
-        let Some(mid) = self.b.find_method(&target_cls, &raw.target, 0) else {
-            return;
-        };
-        r.chosen = Some(mid);
-        r.conf = Confidence::Exact;
-        r.typed = Some(format!("{recv}: {}", text::short_name(&target_cls)));
-    }
-
-    pub(crate) fn attr_from_import(&self, raw: &RawCall, caller: &Caller, r: &mut Resolution) {
-        let Some(recv) = &raw.recv else {
-            return;
-        };
-        let Some(imp) = self.b.import_of(caller.from, &caller.module, recv).cloned() else {
-            return;
-        };
-        let owners: Vec<String> = if imp.module_import {
-            vec![imp.module.clone()]
-        } else {
-            vec![
-                format!("{}.{}", imp.module, imp.orig),
-                imp.module.clone(),
-            ]
-        };
-        for owner in &owners {
-            let want = Graph::card_id(owner, &raw.target);
-            if self.b.card_known(&want, &raw.target, self.by_name) {
-                r.chosen = Some(want);
-                r.conf = Confidence::Exact;
-                r.imported = Some(import_label(&imp));
-                return;
+        loop {
+            let qualname = if scope.is_empty() {
+                name.to_string()
+            } else {
+                format!("{scope}.{name}")
+            };
+            let id = Graph::card_id(&caller.module, &qualname);
+            if self.b.card_known(&id, name, self.by_name) {
+                return Some(id);
             }
-        }
-        let cls_id = Graph::card_id(&imp.module, &imp.orig);
-        if let Some(mid) = self.b.find_method(&cls_id, &raw.target, 0) {
-            r.chosen = Some(mid);
-            r.conf = Confidence::Exact;
-            r.imported = Some(import_label(&imp));
-        }
-    }
-
-    pub(crate) fn attr_from_ctor(&self, raw: &RawCall, caller: &Caller, r: &mut Resolution) {
-        let Some(ctor) = &raw.ctor else {
-            return;
-        };
-        match self.b.resolve_class(caller.from, ctor) {
-            Some(cls_id) => {
-                if let Some(mid) = self.b.find_method(&cls_id, &raw.target, 0) {
-                    r.chosen = Some(mid);
-                    r.conf = Confidence::Exact;
-                    r.typed = Some(format!("{ctor}() → {}", text::short_name(&cls_id)));
-                }
+            match scope.rfind('.') {
+                Some(i) => scope = &scope[..i],
+                None if !scope.is_empty() => scope = "",
+                None => return None,
             }
-            None => {
-                if let Some(imp) = self.b.import_of(caller.from, &caller.module, ctor) {
-                    r.typed = Some(format!("{ctor}() → 外部（{}）", imp.module));
-                    r.imported = Some(import_label(imp));
-                }
-            }
-        }
-    }
-
-    pub(crate) fn attr_by_method(&self, raw: &RawCall, r: &mut Resolution) {
-        let Some(list) = self.by_method.get(&raw.target) else {
-            return;
-        };
-        if list.len() == 1 {
-            r.chosen = Some(list[0].clone());
-            r.conf = Confidence::Heur;
-        } else if list.len() > 1 {
-            r.candidates = list.iter().take(MAX_CANDIDATES).cloned().collect();
-            r.conf = Confidence::Poly;
         }
     }
 
@@ -274,18 +233,18 @@ impl Resolver<'_> {
             r.conf = Confidence::Exact;
         } else if let Some(imp) = self.b.import_of(caller.from, &caller.module, &raw.target) {
             let target_id = Graph::card_id(&imp.module, &imp.orig);
-            if self.b.card_known(&target_id, &raw.target, self.by_name) {
+            // 查的是目标自己的名字：`from cli import main as cli_main` 里叫 main，
+            // 拿本地别名 cli_main 去找是找不到的
+            if self.b.card_known(&target_id, &imp.orig, self.by_name) {
                 r.chosen = Some(target_id);
                 r.conf = Confidence::Exact;
             }
             label_from_import = Some(import_label(imp));
         }
         if r.chosen.is_none() {
-            if let Some(hit) = self.by_name.get(&raw.target) {
-                if hit.len() == 1 {
-                    r.chosen = Some(hit[0].clone());
-                    r.conf = Confidence::Heur;
-                }
+            if let Some(hit) = self.scope_lookup(caller, &raw.target) {
+                r.chosen = Some(hit);
+                r.conf = Confidence::Exact;
             }
         }
         if r.imported.is_none() {
@@ -294,3 +253,4 @@ impl Resolver<'_> {
         r
     }
 }
+

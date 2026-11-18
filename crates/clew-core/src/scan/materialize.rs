@@ -35,7 +35,6 @@ pub struct Materializer {
     done: BTreeSet<String>,
     /// 全项目索引，第一次物化时从 symbol 表建一次
     by_name: Option<Arc<BTreeMap<String, Vec<String>>>>,
-    by_method: Option<Arc<BTreeMap<String, Vec<String>>>>,
     by_class: Option<Arc<BTreeMap<String, Vec<String>>>>,
     by_qualname: Option<Arc<BTreeMap<String, Vec<String>>>>,
 }
@@ -61,7 +60,6 @@ impl Materializer {
             parsed: HashMap::new(),
             done: BTreeSet::new(),
             by_name: None,
-            by_method: None,
             by_class: None,
             by_qualname: None,
         })
@@ -106,7 +104,6 @@ impl Materializer {
         }
         self.load_global_indexes()?;
         acc.global.by_name = self.by_name.clone();
-        acc.global.by_method = self.by_method.clone();
         acc.global.by_class = self.by_class.clone();
         acc.global.by_qualname = self.by_qualname.clone();
         acc.resolve();
@@ -257,3 +254,4 @@ impl Materializer {
 pub fn module_of_card(card_id: &str) -> Option<&str> {
     CardId::module_of(card_id)
 }
+
