@@ -21,6 +21,9 @@ pub struct Line {
     pub ln: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cs: Option<String>,
+    /// 行内注释（`x = 1  # 说明`）：代码照常显示，注释收进 `#` 图标
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,6 +58,9 @@ pub struct Card {
     /// Local variable -> class card id (inferred from constructor assignments)
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub locals: BTreeMap<String, String>,
+    /// 函数/类的 docstring，收到标题栏的 `#` 图标里
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

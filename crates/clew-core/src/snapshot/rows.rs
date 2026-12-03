@@ -23,7 +23,7 @@ pub(crate) fn symbol_row(
 
 pub(crate) fn card_lines(conn: &Connection, symbol_id: i64) -> rusqlite::Result<Vec<Line>> {
     let mut stmt = conn.prepare(
-        "SELECT kind, text, indent, ln, call_id
+        "SELECT kind, text, indent, ln, call_id, comment
            FROM card_line WHERE symbol_id = ?1 ORDER BY ord",
     )?;
     let rows = stmt.query_map(params![symbol_id], |row| {
@@ -33,20 +33,29 @@ pub(crate) fn card_lines(conn: &Connection, symbol_id: i64) -> rusqlite::Result<
             row.get::<_, i64>(2)?,
             row.get::<_, i64>(3)?,
             row.get::<_, Option<String>>(4)?,
+            row.get::<_, Option<String>>(5)?,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (kind, text, indent, ln, cs) = row?;
+        let (kind, text, indent, ln, cs, comment) = row?;
         out.push(Line {
             k: kind.parse().unwrap_or_default(),
             text,
             indent: indent.clamp(0, 255) as u8,
             ln: u32::try_from(ln).unwrap_or(0),
             cs,
+            comment,
         });
     }
     Ok(out)
+}
+
+/// 函数/类的 docstring：卡片标题栏的 `#` 图标读它。
+pub(crate) fn symbol_doc(conn: &Connection, symbol_id: i64) -> rusqlite::Result<Option<String>> {
+    conn.query_row("SELECT doc FROM symbol WHERE id = ?1", params![symbol_id], |r| r.get(0))
+        .optional()
+        .map(|v| v.flatten())
 }
 
 pub(crate) fn card_params(conn: &Connection, symbol_id: i64) -> rusqlite::Result<Vec<String>> {

@@ -2,9 +2,15 @@
 // 卡片标题栏上的「全文 / 折叠」三态：按行数与当前状态算出来，不碰 DOM。
 import { store } from "./store.js";
 import { SUMMARY } from "./env.js";
+import { isCodeLine } from "./comments.js";
 
 export function hasMore(id) {
-  return store.NODES[id].lines.length > SUMMARY;
+  let visible = 0;
+  for (const line of store.NODES[id].lines) {
+    if (isCodeLine(line)) visible += 1;
+    if (visible > SUMMARY) return true;
+  }
+  return false;
 }
 
 export function toggleLabel(id, st) {

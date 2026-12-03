@@ -5,7 +5,7 @@ pub mod schema;
 
 use std::path::Path;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::ClewError;
 
@@ -37,8 +37,7 @@ pub fn open_index(db_path: &Path, root: &Path) -> Result<Option<(Conn, i64)>, Cl
 /// 三种库都要照顾到：
 ///
 /// - 全新的库 —— `user_version` 是 0，表也不存在，跑一遍 `DDL`。
-/// - 这个版本之前建的库 —— 表都在，但那时还没有版本号，`user_version` 也是 0。
-///   `DDL` 全是 `IF NOT EXISTS`，重跑一遍无害，然后把版本号补上。
+/// - 开始使用版本号之前建的库 —— `user_version` 也是 0，检查并补上旧表缺少的列。
 /// - 更新版 Clew 建的库 —— 版本号比本程序高，直接停：拿老代码跑新结构
 ///   会在很远的地方报一句看不懂的 SQL 错误。
 fn init(conn: &Connection) -> Result<(), ClewError> {
@@ -48,7 +47,12 @@ fn init(conn: &Connection) -> Result<(), ClewError> {
          PRAGMA foreign_keys = ON;",
     )?;
 
-    let found = user_version(conn)?;
+    if user_version(conn)? == schema::VERSION {
+        return Ok(());
+    }
+
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    let found = user_version(&tx)?;
     if found > schema::VERSION {
         return Err(ClewError::refused(format!(
             "索引库的结构版本是 v{found}，这个版本的 Clew 只认到 v{}。\
@@ -58,20 +62,37 @@ fn init(conn: &Connection) -> Result<(), ClewError> {
     }
 
     if found == 0 {
-        conn.execute_batch(schema::DDL)?;
+        tx.execute_batch(schema::DDL)?;
+        for (table, column, sql) in [
+            ("symbol", "doc", schema::ADD_SYMBOL_DOC),
+            ("card_line", "comment", schema::ADD_LINE_COMMENT),
+        ] {
+            let present: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+                [table, column],
+                |row| row.get(0),
+            )?;
+            if !present {
+                tx.execute_batch(sql)?;
+            }
+        }
+        tx.execute_batch(schema::CLEAR_CARD_CACHE)?;
     } else {
         for from in found..schema::VERSION {
-            let Some(sql) = schema::MIGRATIONS.get((from - 1) as usize) else {
+            let Some(statements) = schema::MIGRATIONS.get((from - 1) as usize) else {
                 return Err(ClewError::refused(format!(
                     "缺少 v{from} → v{} 的迁移脚本",
                     from + 1
                 )));
             };
-            conn.execute_batch(sql)?;
+            for sql in *statements {
+                tx.execute_batch(sql)?;
+            }
         }
     }
 
-    set_user_version(conn, schema::VERSION)?;
+    set_user_version(&tx, schema::VERSION)?;
+    tx.commit()?;
     Ok(())
 }
 

@@ -35,6 +35,7 @@ pub(crate) fn one_card(
         ctor_owner: None,
         external_base: None,
         locals: card_locals(conn, symbol_id)?,
+        doc: symbol_doc(conn, symbol_id)?,
     };
     if kind == "class" {
         card.methods = class_methods(conn, project_id, module, qualname)?;

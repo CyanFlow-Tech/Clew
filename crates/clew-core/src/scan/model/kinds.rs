@@ -120,6 +120,8 @@ pub enum LineKind {
     Stmt,
     Call,
     Branch,
+    /// 注释块：代码列不显示，只剩下行号列与 `#` 图标
+    Comment,
 }
 
 impl LineKind {
@@ -128,6 +130,7 @@ impl LineKind {
             LineKind::Stmt => "stmt",
             LineKind::Call => "call",
             LineKind::Branch => "branch",
+            LineKind::Comment => "comment",
         }
     }
 }
@@ -152,6 +155,7 @@ impl FromStr for LineKind {
             "stmt" => Ok(LineKind::Stmt),
             "call" => Ok(LineKind::Call),
             "branch" => Ok(LineKind::Branch),
+            "comment" => Ok(LineKind::Comment),
             other => Err(UnknownKind(other.to_string())),
         }
     }

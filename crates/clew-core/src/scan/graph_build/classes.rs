@@ -53,9 +53,12 @@ impl Builder {
         self.temp_counter = 0;
         let mut lines = Vec::new();
         let mut locals = BTreeMap::new();
+        let doc = self.take_docstring(node);
         if let Some(body) = node.child_by_field_name("body") {
             self.emit_block(body, &id, 0, &mut lines, &mut locals, &qualname);
+            self.attach_comments(node, body, &mut lines);
         }
+        self.doc_span = None;
         let title = format!("{}({})", crate::display_qual(&qualname), params.join(", "));
 
         self.graph.cards.insert(
@@ -74,6 +77,7 @@ impl Builder {
                 ctor_owner: None,
                 external_base: None,
                 locals: BTreeMap::new(),
+                doc,
             },
         );
         self.push_symbol(node, &qualname, SymbolKind::of_card(kind));
@@ -146,6 +150,7 @@ impl Builder {
             return;
         }
 
+        let doc = self.take_docstring(node);
         let mut methods = Vec::new();
         let mut ctor_params: Vec<String> = Vec::new();
         let mut ctor_lines = Vec::new();
@@ -167,6 +172,7 @@ impl Builder {
                 ctor_params = self.params_of(*def);
                 if let Some(b) = def.child_by_field_name("body") {
                     self.emit_block(b, &id, 0, &mut ctor_lines, &mut ctor_locals, &qualname);
+                    self.attach_comments(*def, b, &mut ctor_lines);
                 }
                 self.collect_self_attrs(*def, &mut ctor_attrs);
             }
@@ -189,8 +195,10 @@ impl Builder {
                 ctor_owner: None,
                 external_base: None,
                 locals: BTreeMap::new(),
+                doc,
             },
         );
+        self.doc_span = None;
         self.push_symbol(node, &qualname, SymbolKind::Class);
         self.out_classes.push(ClassMeta {
             card_id: id.clone(),

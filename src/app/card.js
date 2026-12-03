@@ -2,13 +2,15 @@
 import { h } from "../shared/dom.js";
 import { esc } from "../shared/format.js";
 import { STAR_SVG, icon } from "../shared/icons.js";
+import { projectCardRows, renderCommentGutter } from "./comments.js";
 import { SUMMARY } from "./env.js";
-import { hasMore, nextState, toggleLabel } from "./format.js";
+import { nextState, toggleLabel } from "./format.js";
 import { card, cardRec, placedEl, store } from "./store.js";
 import { renderLine } from "./highlight.js";
 import { closeCard, expand } from "./place.js";
 import { relayout } from "./layout.js";
 import { openFocus, refreshSelectionUI, select } from "./select.js";
+import { hideTip, showTip } from "../shared/tip.js";
 
 // ─── 卡片种类 ────────────────────────────────────────────────────
 // 差别只在两处：标题栏的徽标、正文怎么画。放在一张表里，加一种卡片就加一项。
@@ -25,14 +27,18 @@ const kinds = {
   },
   symbol: {
     badges: function () { return ""; },
-    body: function (id, host, st) {
-      const n = store.NODES[id];
-      const shown = n.lines.length;
-      const limit = st === "summary" ? SUMMARY : shown;
-      n.lines.slice(0, limit).forEach(function (ln) { renderLine(ln, host, id); });
-      if (st !== "summary" || !hasMore(id)) return;
+    body: function (id, host, st, head) {
+      const { rows, unanchored } = projectCardRows(store.NODES[id].lines);
+      const limit = st === "summary" ? SUMMARY : rows.length;
+      const lastLine = rows.reduce((max, { line }) => Math.max(max, line.ln || 0), 0);
+      const markCount = rows.reduce((max, { annotations }) => Math.max(max, annotations.length), 1);
+      host.style.setProperty("--line-number-width", Math.max(3, String(lastLine).length) + "rch");
+      host.style.setProperty("--comment-mark-count", markCount);
+      for (const row of rows.slice(0, limit)) renderLine(row, host, id);
+      if (unanchored.length) head.querySelector(".t").before(renderCommentGutter(unanchored));
+      if (rows.length <= limit) return;
       const rec = cardRec(id);
-      const more = h("div", { class: "ln more", text: "还有 " + (shown - SUMMARY) + " 行…" });
+      const more = h("div", { class: "ln more", text: "还有 " + (rows.length - limit) + " 行…" });
       more.onclick = function (e) {
         e.stopPropagation();
         rec.state = "full";
@@ -63,6 +69,7 @@ export function renderCard(id) {
     <span class="t">${esc(n.title)}</span>
     ${store.FANIN[id] > 1 ? `<span class="hub">被调 ${store.FANIN[id]}</span>` : ""}
     ${k.badges(n)}
+    ${n.doc ? `<span class="btn doc" title="注释">#</span>` : ""}
     <span class="m">${esc(n.module)}</span>
     <span class="btn tg">${toggleLabel(id, st)}</span>
     <span class="btn pin${pinned ? " on" : ""}" title="标记为入口">${STAR_SVG}</span>
@@ -80,6 +87,13 @@ export function renderCard(id) {
     e.stopPropagation();
     closeCard(id);
   };
+  const docBtn = head.querySelector(".doc");
+  if (docBtn) {
+    docBtn.onmouseenter = function (e) { showTip(n.doc, e); };
+    docBtn.onmousemove = function (e) { showTip(n.doc, e); };
+    docBtn.onmouseleave = hideTip;
+    docBtn.onclick = function (e) { e.stopPropagation(); };
+  }
   const pinBtn = head.querySelector(".pin");
   if (pinBtn) pinBtn.onclick = function (e) {
     e.stopPropagation();
@@ -89,8 +103,8 @@ export function renderCard(id) {
 
   if (st !== "mini") {
     const body = h("div", { class: "body" });
-    k.body(id, body, st);
-    el.appendChild(body);
+    k.body(id, body, st, head);
+    if (body.hasChildNodes()) el.appendChild(body);
   }
   refreshSelectionUI(store.selectedId);
 }

@@ -80,6 +80,9 @@ impl<'a> IndexWriter<'a> {
             for (ord, name) in card.params.iter().enumerate() {
                 repo::insert_card_param(self.tx, sym_id, ord, name)?;
             }
+            if let Some(doc) = &card.doc {
+                repo::set_symbol_doc(self.tx, sym_id, doc)?;
+            }
             for (ord, line) in card.lines.iter().enumerate() {
                 repo::insert_card_line(self.tx, sym_id, ord, line)?;
             }

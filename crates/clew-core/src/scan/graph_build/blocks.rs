@@ -9,7 +9,42 @@ use crate::utils::syntax::{
 use crate::utils::text;
 use super::builder::Builder;
 
+
+/// 去掉三引号/单引号，保留里面的原文。
+fn strip_quotes(raw: &str) -> String {
+    let t = raw.trim();
+    for q in ["\"\"\"", "'''", "\"", "'"] {
+        if let Some(rest) = t.strip_prefix(q) {
+            if let Some(body) = rest.strip_suffix(q) {
+                return body.trim_matches('\n').to_string();
+            }
+        }
+    }
+    t.to_string()
+}
+
 impl Builder {
+    /// 函数/类体的第一句如果是字符串字面量，那就是 docstring：正文不再显示它，
+    /// 收进卡片标题栏。返回去掉引号后的文本，并记下范围让 emit_block 跳过。
+    pub(crate) fn take_docstring(&mut self, def: Node) -> Option<String> {
+        let body = def.child_by_field_name("body")?;
+        let mut cursor = body.walk();
+        let first = body
+            .children(&mut cursor)
+            .find(|n| n.kind() != "comment")?;
+        if first.kind() != "expression_statement" {
+            return None;
+        }
+        let inner = first.named_child(0)?;
+        if !matches!(inner.kind(), "string" | "concatenated_string") {
+            return None;
+        }
+        self.doc_span = Some((first.start_byte(), first.end_byte()));
+        let raw = text::of(&self.src, inner);
+        Some(strip_quotes(&raw))
+    }
+
+
     pub(crate) fn emit_block(
         &mut self,
         block: Node,
@@ -21,6 +56,14 @@ impl Builder {
     ) {
         let mut cursor = block.walk();
         for stmt in block.children(&mut cursor) {
+            if let Some((s, e)) = self.doc_span {
+                if stmt.start_byte() == s && stmt.end_byte() == e {
+                    continue;
+                }
+            }
+            if stmt.kind() == "comment" {
+                continue;
+            }
             // A `def`/`class` inside the body owns its lines in a card of its
             // own; the enclosing card keeps just the definition line, and the
             // nested definition is registered under the enclosing qualname.
@@ -28,10 +71,11 @@ impl Builder {
                 let saved = self.temp_counter;
                 out.push(Line {
                     k: LineKind::Branch,
-                    text: text::first_line(&self.src, stmt),
+                    text: text::first_line(&self.card_src, stmt),
                     indent,
                     ln: stmt.start_position().row as u32 + 1,
                     cs: None,
+                    comment: None,
                 });
                 match def.kind() {
                     "function_definition" => self.add_function(def, scope, false),
@@ -71,10 +115,11 @@ impl Builder {
                     if calls.is_empty() {
                         out.push(Line {
                             k: LineKind::Stmt,
-                            text: text::first_line(&self.src, stmt),
+                            text: text::first_line(&self.card_src, stmt),
                             indent,
                             ln,
                             cs: None,
+                            comment: None,
                         });
                     } else {
                         self.emit_call_sequence(stmt, &calls, owner, indent, ln, out);
@@ -134,10 +179,11 @@ impl Builder {
         if header_calls.is_empty() {
             out.push(Line {
                 k: LineKind::Branch,
-                text: text::first_line(&self.src, node),
+                text: text::first_line(&self.card_src, node),
                 indent,
                 ln,
                 cs: None,
+                comment: None,
             });
         } else {
             self.emit_calls_span(

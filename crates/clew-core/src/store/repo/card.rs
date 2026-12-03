@@ -24,8 +24,8 @@ pub fn insert_card_line(
     line: &Line,
 ) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO card_line (symbol_id, ord, kind, text, indent, ln, call_id)
-         VALUES (?1,?2,?3,?4,?5,?6,?7)
+        "INSERT INTO card_line (symbol_id, ord, kind, text, indent, ln, call_id, comment)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
          ON CONFLICT DO NOTHING",
         params![
             symbol_id,
@@ -35,6 +35,7 @@ pub fn insert_card_line(
             line.indent as i64,
             line.ln as i64,
             line.cs,
+            line.comment,
         ],
     )?;
     Ok(())

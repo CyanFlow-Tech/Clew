@@ -5,13 +5,28 @@
 /// 改表结构时两件事一起做：`VERSION` 加一，`MIGRATIONS` 末尾追加一段
 /// “从上一版升到这一版”的 SQL。别直接改 `DDL` 里的列——`DDL` 只负责建全新库，
 /// 老用户的库不会因为 `CREATE TABLE IF NOT EXISTS` 而多出一列。
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 3;
 
 /// 逐级迁移脚本：下标 0 是 v1 → v2，下标 1 是 v2 → v3，以此类推。
-///
-/// 现在是 v1，所以是空的。下一版给 `symbol` 加一列时，这里会变成
-/// `&["ALTER TABLE symbol ADD COLUMN ..."]`，同时 `VERSION` 改成 2。
-pub const MIGRATIONS: &[&str] = &[];
+pub const MIGRATIONS: &[&[&str]] = &[
+    &[ADD_SYMBOL_DOC, ADD_LINE_COMMENT],
+    &[CLEAR_CARD_CACHE],
+];
+
+pub(super) const ADD_SYMBOL_DOC: &str = "ALTER TABLE symbol ADD COLUMN doc TEXT";
+pub(super) const ADD_LINE_COMMENT: &str = "ALTER TABLE card_line ADD COLUMN comment TEXT";
+
+// 只清理按需生成的卡片和调用点，让已有索引下次打开卡片时重新提取注释。
+pub(super) const CLEAR_CARD_CACHE: &str = "
+    DELETE FROM call_arg;
+    DELETE FROM call_candidate;
+    DELETE FROM call_site;
+    DELETE FROM card_line;
+    DELETE FROM card_param;
+    DELETE FROM local_type;
+    DELETE FROM class_base;
+    DELETE FROM class_meta;
+    UPDATE symbol SET doc = NULL WHERE doc IS NOT NULL;";
 
 pub const DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS project (
@@ -33,7 +48,8 @@ CREATE TABLE IF NOT EXISTS symbol (
   body_end INTEGER NOT NULL,
   is_third_party INTEGER NOT NULL DEFAULT 0,
   is_entry INTEGER NOT NULL DEFAULT 0,
-  entry_confidence TEXT
+  entry_confidence TEXT,
+  doc TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_symbol ON symbol(project_id, module, qualname);
 
@@ -94,6 +110,7 @@ CREATE TABLE IF NOT EXISTS card_line (
   indent INTEGER NOT NULL,
   ln INTEGER NOT NULL,
   call_id TEXT,
+  comment TEXT,
   PRIMARY KEY (symbol_id, ord)
 );
 

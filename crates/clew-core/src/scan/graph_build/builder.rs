@@ -6,11 +6,14 @@ use super::types::*;
 #[derive(Clone)]
 pub struct Builder {
     pub(crate) src: Vec<u8>,
+    pub(super) card_src: Vec<u8>,
     pub(crate) module: String,
     pub(crate) is_package: bool,
     pub(crate) graph: RawGraph,
     pub(crate) module_cards: BTreeMap<String, Vec<Line>>,
     pub(crate) temp_counter: usize,
+    /// 正在建卡片的那个函数/类的 docstring 语句，发正文时跳过它
+    pub(crate) doc_span: Option<(usize, usize)>,
     pub(crate) symbols_only: bool,
     pub(crate) global: GlobalIndex,
     pub(crate) out_modules: Vec<ModuleMeta>,
@@ -23,11 +26,13 @@ impl Default for Builder {
     fn default() -> Self {
         Self {
             src: Vec::new(),
+            card_src: Vec::new(),
             module: String::new(),
             is_package: false,
             graph: RawGraph::default(),
             module_cards: BTreeMap::new(),
             temp_counter: 0,
+            doc_span: None,
             symbols_only: false,
             global: GlobalIndex::default(),
             out_modules: Vec::new(),

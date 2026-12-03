@@ -1,7 +1,7 @@
 // app/highlight.js
 import { h } from "../shared/dom.js";
-import { esc } from "../shared/format.js";
 import { icon } from "../shared/icons.js";
+import { renderCommentGutter } from "./comments.js";
 import { ensure } from "./data.js";
 import { placedEl, store } from "./store.js";
 import { renderCard } from "./card.js";
@@ -88,22 +88,24 @@ export function markExternal(row, target, imported) {
   }
 }
 
-export function renderLine(ln, host, ownerId) {
-  const row = h("div", { class: "ln " + ln.k });
-  row.style.paddingLeft = (34 + (ln.indent || 0) * 12) + "px";
+
+export function renderLine({ line: ln, annotations }, host, ownerId) {
+  const row = h("div", { class: "ln code-line " + ln.k });
   const c = ln.cs ? store.CALLS[ln.cs] : null;
-  const lit = highlightLine(ln.text);
+  if (ln.ln) row.appendChild(h("span", { class: "lnum", text: ln.ln }));
+  if (annotations.length) row.appendChild(renderCommentGutter(annotations));
+
+  const code = h("span", { class: "line-code" });
+  if (ln.indent) code.style.paddingLeft = ln.indent * 12 + "px";
+  const lit = ln.text ? highlightLine(ln.text) : null;
   if (lit) {
-    row.innerHTML = lit.html;
-    if (lit.masked) restoreTemps(row);
+    code.innerHTML = lit.html;
+    if (lit.masked) restoreTemps(code);
   } else {
-    row.innerHTML = esc(ln.text);
+    code.textContent = ln.text;
   }
-  if (c && c.imported && c.target) markExternal(row, c.target, c.imported);
-  if (ln.ln) {
-    const num = h("span", { class: "lnum", text: ln.ln });
-    row.appendChild(num);
-  }
+  if (c && c.imported && c.target) markExternal(code, c.target, c.imported);
+  row.appendChild(code);
   if (c && c.to) {
     const a = document.createElement("span");
     let cls = "anchor";

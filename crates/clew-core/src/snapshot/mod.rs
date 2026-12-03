@@ -100,6 +100,7 @@ pub fn snapshot(conn: &Connection, project_id: i64) -> rusqlite::Result<Snapshot
                 indent: indent.clamp(0, 255) as u8,
                 ln: u32::try_from(ln).unwrap_or(0),
                 cs: call_id,
+                comment: None,
             });
         }
     }
@@ -194,6 +195,7 @@ pub fn snapshot(conn: &Connection, project_id: i64) -> rusqlite::Result<Snapshot
             ctor_owner,
             external_base,
             locals: locals_of.remove(sid).unwrap_or_default(),
+            doc: None,
         };
         cards.insert(id, card);
     }

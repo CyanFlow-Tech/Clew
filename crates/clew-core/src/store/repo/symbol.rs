@@ -71,3 +71,9 @@ pub fn symbol_id_by_card(
     };
     find_symbol(conn, project_id, cid.module(), cid.qualname())
 }
+
+/// docstring 单独写：它是可选的，走插入语句会平白多一列参数。
+pub fn set_symbol_doc(conn: &Connection, symbol_id: i64, doc: &str) -> rusqlite::Result<()> {
+    conn.execute("UPDATE symbol SET doc = ?2 WHERE id = ?1", params![symbol_id, doc])?;
+    Ok(())
+}

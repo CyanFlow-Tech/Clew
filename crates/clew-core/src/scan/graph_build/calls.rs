@@ -89,7 +89,7 @@ impl Builder {
                 calls[i].start_byte(),
                 calls[i].end_byte(),
             );
-            let body = text::replacing(&self.src, calls[i].start_byte(), calls[i].end_byte(), repls);
+            let body = text::replacing(&self.card_src, calls[i].start_byte(), calls[i].end_byte(), repls);
             let cs_id = format!("{owner}#{}", out.len());
             self.record_call(cs_id.clone(), owner, calls[i]);
             out.push(Line {
@@ -98,11 +98,12 @@ impl Builder {
                 indent,
                 ln,
                 cs: Some(cs_id),
+                comment: None,
             });
         }
 
         let repls = repls_within(calls, &name_of, None, start, end);
-        let body = text::replacing(&self.src, start, end, repls);
+        let body = text::replacing(&self.card_src, start, end, repls);
         let text = text::clipped(&body);
         match statement_call {
             Some(root) => {
@@ -114,6 +115,7 @@ impl Builder {
                     indent,
                     ln,
                     cs: Some(cs_id),
+                    comment: None,
                 });
             }
             None => out.push(Line {
@@ -122,6 +124,7 @@ impl Builder {
                 indent,
                 ln,
                 cs: None,
+                comment: None,
             }),
         }
     }
@@ -151,11 +154,11 @@ impl Builder {
                             ch.child_by_field_name("name"),
                             ch.child_by_field_name("value"),
                         ) {
-                            kwargs.push((text::of(&self.src, k), text::first_line(&self.src, v)));
+                            kwargs.push((text::of(&self.src, k), text::first_line(&self.card_src, v)));
                         }
                     }
-                    "(" | ")" | "," => {}
-                    _ => pos.push(text::first_line(&self.src, ch)),
+                    "(" | ")" | "," | "comment" => {}
+                    _ => pos.push(text::first_line(&self.card_src, ch)),
                 }
             }
         }

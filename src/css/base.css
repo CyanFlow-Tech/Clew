@@ -143,6 +143,7 @@ svg {
 }
 
 .card {
+  --comment-mark-width: 2rch;
   position: absolute;
   width: 720px;
   background: var(--card);
@@ -222,21 +223,34 @@ svg {
   font-size: 9px;
 }
 .body {
+  --line-number-width: 3rch;
+  --comment-column-width: calc(var(--comment-mark-width) * var(--comment-mark-count, 1));
+  --code-column-start: calc(12px + var(--line-number-width) + var(--comment-column-width));
   padding: 3px 0 5px;
 }
 .ln {
   position: relative;
-  padding: 1px 26px 1px 34px;
+  padding: 1px 26px 1px var(--code-column-start);
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ln .txt {
-  display: inline;
+.ln.code-line {
+  display: grid;
+  grid-template-columns: var(--line-number-width) var(--comment-column-width) minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: center;
+  min-height: calc(1lh + 2px);
+  padding-left: 4px;
+}
+.ln .line-code {
+  grid-column: 3;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bind {
   position: relative;
-  margin: 1px 10px 3px 34px;
+  margin: 1px 10px 3px var(--code-column-start);
   padding: 2px 8px;
   border-left: 2px solid var(--data);
   color: var(--data);
@@ -257,11 +271,10 @@ svg {
   color: #4b5563;
 }
 .ln .lnum {
-  position: absolute;
-  left: 4px;
-  top: 1px;
+  grid-column: 1;
   color: #4b5563;
   font-size: 10px;
+  text-align: right;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -497,4 +510,57 @@ svg {
   color: var(--dim);
   font-size: 11px;
   z-index: 41;
+}
+
+.comment-gutter {
+  grid-column: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--comment-mark-width);
+  justify-content: start;
+  align-self: stretch;
+  align-items: center;
+  justify-items: center;
+}
+.cmt-mark {
+  color: var(--hl-comment, #8b949e);
+  font-size: 10px;
+  text-align: center;
+  cursor: help;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cmt-mark:hover {
+  color: var(--br);
+}
+.cmt-range {
+  width: 85%;
+  min-height: 1.55em;
+  align-self: stretch;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--br) 25%, transparent);
+  color: var(--br);
+  line-height: 1.35;
+}
+.head .btn.doc {
+  font-size: 11px;
+  color: #566274;
+}
+.head .btn.doc:hover {
+  color: var(--br);
+}
+.doc-tip {
+  position: fixed;
+  z-index: 60;
+  max-width: 520px;
+  padding: 6px 9px;
+  border: 1px solid #2a3441;
+  border-radius: 5px;
+  background: #11161d;
+  color: #c9d1d9;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }

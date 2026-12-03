@@ -12,6 +12,7 @@ use crate::utils::syntax::{
 };
 use crate::utils::text;
 use super::builder::Builder;
+use super::comments::code_without_comments;
 use super::types::*;
 
 impl Builder {
@@ -40,6 +41,9 @@ impl Builder {
 
     pub(crate) fn file(&mut self, file: &walker::SourceFile, src: &[u8], root: Node, src_hash: String) {
         self.src = src.to_vec();
+        if !self.symbols_only {
+            self.card_src = code_without_comments(src, root);
+        }
         self.module = file.module.clone();
         self.is_package = file
             .path
@@ -92,6 +96,7 @@ impl Builder {
             }
         }
 
+        self.card_src = Vec::new();
         self.out_modules.push(ModuleMeta {
             module: file.module.clone(),
             path: file.path.clone(),
@@ -110,6 +115,7 @@ impl Builder {
         // `if_statement` uses `consequence`, not a `body` field
         if let Some(body) = first_block(guard) {
             self.emit_block(body, &owner, 0, &mut lines, &mut locals, "");
+            self.attach_comments(guard, body, &mut lines);
         }
         if !lines.is_empty() {
             self.module_cards.insert(self.module.clone(), lines);
