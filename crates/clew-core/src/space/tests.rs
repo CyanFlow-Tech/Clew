@@ -201,3 +201,20 @@ use super::*;
         assert!(!remove_dir_if_empty(&dir).unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn program_root_uses_repo_root_in_debug() {
+        let expected = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .unwrap();
+        assert_eq!(program_root(), expected);
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn program_root_uses_exe_dir_in_release() {
+        let exe = std::env::current_exe().unwrap();
+        assert_eq!(program_root(), exe.parent().unwrap());
+    }

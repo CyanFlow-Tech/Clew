@@ -44,13 +44,22 @@ pub const DATA_ENTRIES: &[DataEntry] = &[
 /// 进程内的覆盖。用户改完空间根要立刻生效，不必等重启。
 static OVERRIDE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// 程序根：开发期是仓库根，编译期定死，与启动时的工作目录无关。
+/// 程序根：开发期使用仓库根，release 使用可执行文件所在目录。
+#[cfg(debug_assertions)]
 pub fn program_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent() // crates/
-        .and_then(Path::parent) // 仓库根
-        .unwrap_or(Path::new("."))
-        .to_path_buf()
+        .parent()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(not(debug_assertions))]
+pub fn program_root() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// 默认空间根：程序根下的 `.clew-home`。
