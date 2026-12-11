@@ -66,32 +66,31 @@ Clew 是 Python 项目的入口地图。Rust 后端用 tree-sitter 解析，数�
 仓库历史就是这个格式，新提交照着写。写之前 `git log` 看两条，别按自己的习惯来。
 
 ```
-feat(ui): add settings for where Clew keeps its data
+feat(ui): 数据目录和界面缓存可配置
 
-What changed:
-1. The data directory and the interface cache are configurable.
-2. One page with two blocks; "default" only fills in the path.
+改了什么:
+1. 数据目录和界面缓存都能设置。
+2. 一页两块，「默认」只填入路径。
 
-Files:
-- src-tauri/src/main.rs: builds the window in setup, adds the settings
-  commands.
-- src/shell.js: settings dialog and the gear on the activity rail.
+涉及文件:
+- src-tauri/src/main.rs: 在 setup 里建窗口，加设置命令。
+- src/shell.js: 设置对话框和活动栏上的齿轮。
 
-Effects:
-- WebView2 stops writing under %LOCALAPPDATA%.
+影响:
+- WebView2 不再往 %LOCALAPPDATA% 下写。
 
-Tests:
-- cargo test -p clew-core.
-- tools/settings-check.ps1.
+测试:
+- cargo test -p clew-core。
+- tools/settings-check.ps1。
 ```
 
-- 全英文。单行 subject，空一行，然后 body。
-- subject：`type(scope): ` 加一句祈使句，小写开头，不加句号，60 字符以内。type 用 `feat` / `fix` / `perf` / `refactor` / `chore` / `docs`；scope 用模块名，比如 `ui`、`scan`、`search`、`core`、`cli`。
+- `type(scope):` 前缀用英文，冒号后一句用中文。body 用中文。单行 subject，空一行，然后 body。
+- subject：`type(scope): ` 后接一句中文祈使句，不加句号，60 字符以内。type 用 `feat` / `fix` / `perf` / `refactor` / `chore` / `docs`；scope 用模块名，比如 `ui`、`scan`、`search`、`core`、`cli`。
 - body 四段，顺序固定：
-  1. `What changed:` 分点写这次改了什么，一点一句，别写成散文。先写这个。
-  2. `Files:` 只列新增能力或行为变化的文件，每条一句说它改了什么。纯机械替换（同一处改法铺开到十几个文件）合并成一句，不要逐个列。
-  3. `Effects:` 对用户可见的影响。没有就不写这一段。
-  4. `Tests:` 跑了什么，有就写，没有就不写这一段。
+  1. `改了什么:` 分点写这次改了什么，一点一句，别写成散文。先写这个。
+  2. `涉及文件:` 只列新增能力或行为变化的文件，每条一句说它改了什么。纯机械替换（同一处改法铺开到十几个文件）合并成一句，不要逐个列。
+  3. `影响:` 对用户可见的影响。没有就不写这一段。
+  4. `测试:` 跑了什么，有就写，没有就不写这一段。
 - 短句优先。不写「我」，不写流水账，不复述 diff。
 - 手工折行，每行 75 列左右。
 - 能不能拆，看改动重不重叠。两件事不碰同一处代码，就分开提交；共享同一处修改（为后一条预留的变量、接口）就合成一条，别拆。
