@@ -1,0 +1,38 @@
+name: Build Clew for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build the desktop app with embedded frontend
+        run: cargo +stable app --locked
+
+      - name: Stage the download
+        shell: pwsh
+        run: |
+          $package = 'target/windows-package'
+          New-Item -ItemType Directory -Force -Path "$package/licenses" | Out-Null
+          Copy-Item target/release/clew-app.exe, LICENSE "$package/"
+          Copy-Item src/vendor/*.LICENSE, src/vendor/README.md "$package/licenses/"
+
+      - name: Upload Windows x64 ZIP
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Clew-Windows-x64
+          path: target/windows-package/
+          if-no-files-found: error
