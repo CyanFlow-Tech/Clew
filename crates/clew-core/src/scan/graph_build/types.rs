@@ -20,6 +20,8 @@ pub struct ModuleMeta {
     pub src_hash: String,
     pub is_third_party: bool,
     pub has_main_guard: bool,
+    pub has_body: bool,
+    pub bindings: Vec<super::super::bindings::Binding>,
 }
 
 /// Definition facts that go into the `symbol` table.

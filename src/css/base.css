@@ -248,6 +248,41 @@ svg {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.module-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 8px;
+}
+.module-body button {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+.module-body button:disabled { opacity: .4; cursor: default; }
+.module-body button:enabled:hover { background: #648bb32b; color: var(--data); }
+.assignment-key, .module-body .module-assignment { box-shadow: inset 3px 0 var(--data); }
+.head .assignment-key { padding-left: 7px; color: var(--data); }
+.module-body .module-assignment .lnum { color: var(--data); }
+.module-fold { position: relative; }
+.module-fold > button { position: absolute; top: 0; right: 4px; color: var(--data); }
+.module-fold > .code-line, .module-detail > .code-line:first-child { padding-right: 4.5em; }
+.module-detail { background: #648bb30e; }
+.module-rows, .module-detail {
+  --comment-column-width: calc(var(--comment-mark-width) * var(--comment-mark-count));
+}
+.module-rows .line-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.module-rows .line-code[title] { cursor: pointer; }
+.module-rows .module-link { border-right: 3px solid var(--data); }
+.module-rows .module-link:hover { text-decoration: underline; }
 .bind {
   position: relative;
   margin: 1px 10px 3px var(--code-column-start);

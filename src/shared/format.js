@@ -8,6 +8,7 @@ export function esc(s) {
 
 /// 库里的 <module> 就是 if __name__ == "__main__" 那一块
 export function showQual(qual) {
+  if (qual === "<body>") return "模块正文";
   return qual === "<module>" ? "__main__" : qual;
 }
 

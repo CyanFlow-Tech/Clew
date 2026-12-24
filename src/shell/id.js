@@ -13,6 +13,6 @@ export function shortName(id) {
   const parts = splitId(id);
   // 模块级入口就是 if __name__ == "__main__" 那一块，名字叫 __main__，
   // 别再拿文件名冒充函数名
-  if (parts.qualname === "<module>") return "__main__";
+  if (parts.qualname === "<body>" || parts.qualname === "<module>") return showQual(parts.qualname);
   return parts.qualname.split(".").pop() || parts.qualname;
 }

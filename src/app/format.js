@@ -5,8 +5,10 @@ import { SUMMARY } from "./env.js";
 import { isCodeLine } from "./comments.js";
 
 export function hasMore(id) {
+  const node = store.NODES[id];
+  if (node.kind === "body") return node.bodyLineCount > SUMMARY;
   let visible = 0;
-  for (const line of store.NODES[id].lines) {
+  for (const line of node.lines) {
     if (isCodeLine(line)) visible += 1;
     if (visible > SUMMARY) return true;
   }

@@ -5,13 +5,33 @@
 /// 改表结构时两件事一起做：`VERSION` 加一，`MIGRATIONS` 末尾追加一段
 /// “从上一版升到这一版”的 SQL。别直接改 `DDL` 里的列——`DDL` 只负责建全新库，
 /// 老用户的库不会因为 `CREATE TABLE IF NOT EXISTS` 而多出一列。
-pub const VERSION: i64 = 3;
+pub const VERSION: i64 = 5;
 
 /// 逐级迁移脚本：下标 0 是 v1 → v2，下标 1 是 v2 → v3，以此类推。
 pub const MIGRATIONS: &[&[&str]] = &[
     &[ADD_SYMBOL_DOC, ADD_LINE_COMMENT],
     &[CLEAR_CARD_CACHE],
+    &[BINDINGS, ADD_BINDINGS_READY],
+    &[ADD_HAS_BODY],
 ];
+
+// NULL 表示尚未检查过的旧模块。
+pub(super) const ADD_HAS_BODY: &str = "ALTER TABLE module ADD COLUMN has_body INTEGER";
+
+// 旧库已有的模块在首次阅读时补建，避免升级时阻塞所有项目。
+pub(super) const ADD_BINDINGS_READY: &str =
+    "ALTER TABLE module ADD COLUMN bindings_ready INTEGER NOT NULL DEFAULT 0";
+
+pub(super) const BINDINGS: &str = "
+    CREATE TABLE IF NOT EXISTS global_binding (
+        module_id INTEGER NOT NULL REFERENCES module(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        def_line INTEGER NOT NULL,
+        def_col INTEGER NOT NULL,
+        start_byte INTEGER NOT NULL,
+        end_byte INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_binding ON global_binding(module_id, name, def_line);";
 
 pub(super) const ADD_SYMBOL_DOC: &str = "ALTER TABLE symbol ADD COLUMN doc TEXT";
 pub(super) const ADD_LINE_COMMENT: &str = "ALTER TABLE card_line ADD COLUMN comment TEXT";
@@ -89,7 +109,9 @@ CREATE TABLE IF NOT EXISTS module (
   path TEXT NOT NULL,
   src_hash TEXT NOT NULL,
   is_third_party INTEGER NOT NULL DEFAULT 0,
-  has_main_guard INTEGER NOT NULL DEFAULT 0
+  has_main_guard INTEGER NOT NULL DEFAULT 0,
+  bindings_ready INTEGER NOT NULL DEFAULT 0,
+  has_body INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_module ON module(project_id, module);
 

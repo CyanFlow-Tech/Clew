@@ -76,6 +76,8 @@ fn main() {
             gui::read::node,
             gui::read::code,
             gui::read::cards,
+            gui::read::module_body,
+            gui::read::modules_with_body,
             gui::read::graph,
             gui::read::notes,
             gui::read::add_note,

@@ -73,7 +73,7 @@ export function spRowEl(r) {
   const caret = r.kids
     ? `<span class="caret" data-act="caret">${r.open ? CARET_OPEN : CARET_SHUT}</span>`
     : '<span class="caret"></span>';
-  const ic = r.kindName === "class" ? "C" : r.kindName === "method" ? "M" : "\u0192";
+  const ic = { body: "§", class: "C", method: "M" }[r.kindName] || "\u0192";
   el.dataset.card = r.card;
   el.dataset.module = r.module || "";
   el.title = r.module + ":" + showQual(r.qual || "");

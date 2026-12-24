@@ -7,6 +7,7 @@ import { SUMMARY } from "./env.js";
 import { nextState, toggleLabel } from "./format.js";
 import { card, cardRec, placedEl, store } from "./store.js";
 import { renderLine } from "./highlight.js";
+import { renderModuleBody } from "./modulebody.js";
 import { closeCard, expand } from "./place.js";
 import { relayout } from "./layout.js";
 import { openFocus, refreshSelectionUI, select } from "./select.js";
@@ -15,6 +16,10 @@ import { hideTip, showTip } from "../shared/tip.js";
 // ─── 卡片种类 ────────────────────────────────────────────────────
 // 差别只在两处：标题栏的徽标、正文怎么画。放在一张表里，加一种卡片就加一项。
 const kinds = {
+  body: {
+    badges: function () { return ""; },
+    body: renderModuleBody,
+  },
   class: {
     badges: function (n) {
       return `
@@ -27,30 +32,21 @@ const kinds = {
   },
   symbol: {
     badges: function () { return ""; },
-    body: function (id, host, st, head) {
+    body: function (id, host, limit, head, finish) {
       const { rows, unanchored } = projectCardRows(store.NODES[id].lines);
-      const limit = st === "summary" ? SUMMARY : rows.length;
       const lastLine = rows.reduce((max, { line }) => Math.max(max, line.ln || 0), 0);
       const markCount = rows.reduce((max, { annotations }) => Math.max(max, annotations.length), 1);
       host.style.setProperty("--line-number-width", Math.max(3, String(lastLine).length) + "rch");
       host.style.setProperty("--comment-mark-count", markCount);
       for (const row of rows.slice(0, limit)) renderLine(row, host, id);
       if (unanchored.length) head.querySelector(".t").before(renderCommentGutter(unanchored));
-      if (rows.length <= limit) return;
-      const rec = cardRec(id);
-      const more = h("div", { class: "ln more", text: "还有 " + (rows.length - limit) + " 行…" });
-      more.onclick = function (e) {
-        e.stopPropagation();
-        rec.state = "full";
-        renderCard(id);
-        relayout();
-      };
-      host.appendChild(more);
+      finish(rows.length);
     },
   },
 };
 
 function kindOf(n) {
+  if (n.kind === "body") return kinds.body;
   return n.kind === "class" ? kinds.class : kinds.symbol;
 }
 
@@ -60,6 +56,8 @@ export function renderCard(id) {
   const el = rec.el;
   const st = rec.state || "summary";
   const k = kindOf(n);
+  rec.bodyObserver?.disconnect();
+  rec.bodyObserver = null;
   el.className = "card" + (st === "mini" ? " mini" : "");
   el.innerHTML = "";
 
@@ -103,7 +101,19 @@ export function renderCard(id) {
 
   if (st !== "mini") {
     const body = h("div", { class: "body" });
-    k.body(id, body, st, head);
+    const limit = st === "summary" ? SUMMARY : Infinity;
+    // 模块正文异步到达，行数确定后再同步标题和底部的展开入口。
+    k.body(id, body, limit, head, function finish(total) {
+      const toggle = head.querySelector(".tg");
+      toggle.textContent = toggleLabel(id, st);
+      if (total <= limit) return;
+      const more = h("div", { class: "ln more", text: "还有 " + (total - limit) + " 行…" });
+      more.onclick = function (e) {
+        e.stopPropagation();
+        toggle.click();
+      };
+      body.appendChild(more);
+    });
     if (body.hasChildNodes()) el.appendChild(body);
   }
   refreshSelectionUI(store.selectedId);

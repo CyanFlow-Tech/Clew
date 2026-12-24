@@ -31,6 +31,12 @@ export function ensure(ids) {
   const waits = [];
   ids.forEach(function (id) {
     if (!id || store.NODES[id]) return;
+    // 恢复工作区时可能有很多未激活的标签，只创建占位，显示卡片时才取正文。
+    if (id.endsWith(":<body>")) {
+      const module = id.slice(0, -":<body>".length);
+      store.NODES[id] = { id, module, qualname: "<body>", title: "模块正文", kind: "body", lines: [] };
+      return;
+    }
     if (inflight[id]) { waits.push(inflight[id]); return; }
     if (want.indexOf(id) === -1) want.push(id);
   });

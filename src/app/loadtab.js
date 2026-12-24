@@ -108,9 +108,8 @@ export async function bootProject(entriesOrRoot) {
   store.activeRoot = null;
 
   // 打开项目时先看有没有上次的工作区：有就按它重建，别再回默认入口
-  const wantsRestore = Array.isArray(entriesOrRoot)
-    ? entriesOrRoot.length > 0
-    : typeof entriesOrRoot === "string" && !!entriesOrRoot;
+  // 纯脚本项目没有入口，也可以从上次打开的模块正文继续阅读。
+  const wantsRestore = Array.isArray(entriesOrRoot) || !!entriesOrRoot;
   if (wantsRestore) {
     try {
       const snap = readWorkspace();

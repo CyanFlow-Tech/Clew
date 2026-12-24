@@ -103,6 +103,13 @@ impl Builder {
             src_hash,
             is_third_party: file.is_third_party,
             has_main_guard: main_guard,
+            has_body: super::super::body::has_body(src, root),
+            // 按需生成函数卡片时不再复制模块变量，首次扫描已写入索引。
+            bindings: if self.symbols_only {
+                super::super::bindings::collect(src, root)
+            } else {
+                Vec::new()
+            },
         });
     }
 

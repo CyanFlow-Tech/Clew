@@ -10,6 +10,7 @@ pub struct FileRow {
     pub path: String,
     pub is_third_party: bool,
     pub has_main_guard: bool,
+    pub has_body: Option<bool>,
     pub symbols: i64,
 }
 
@@ -35,7 +36,7 @@ pub fn files(conn: &Connection, project_id: i64) -> rusqlite::Result<Vec<FileRow
     // 定义条数走一次 GROUP BY，不给每个模块各跑一条子查询：五万个模块上
     // 逐条 count 是几十万次索引查找，光这一步就能让面板开不出来。
     let mut stmt = conn.prepare(
-        "SELECT m.module, m.path, m.is_third_party, m.has_main_guard, COALESCE(c.n, 0)
+        "SELECT m.module, m.path, m.is_third_party, m.has_main_guard, COALESCE(c.n, 0), m.has_body
            FROM module m
            LEFT JOIN (
                 SELECT module, count(*) AS n FROM symbol
@@ -52,6 +53,7 @@ pub fn files(conn: &Connection, project_id: i64) -> rusqlite::Result<Vec<FileRow
             is_third_party: row.get::<_, i64>(2)? != 0,
             has_main_guard: row.get::<_, i64>(3)? != 0,
             symbols: row.get(4)?,
+            has_body: row.get(5)?,
         })
     })?;
     rows.collect()

@@ -54,7 +54,7 @@ window.__CLEW_ASSETS__ = [
   "app/index.js", "app/env.js", "app/dom.js", "app/store.js", "app/data.js",
   "app/format.js", "app/comments.js", "app/highlight.js", "app/card.js", "app/place.js",
   "app/layout.js", "app/edge.js", "app/select.js", "app/workspace.js",
-  "app/loadtab.js", "app/canvas.js",
+  "app/loadtab.js", "app/canvas.js", "app/modulebody.js",
   "shell/index.js", "shell/boot.js", "shell/util.js", "shell/id.js",
   "shell/welcome.js", "shell/confirm.js", "shell/titlebar.js",
   "shell/projectpanel.js", "shell/filemenu.js", "shell/help.js",

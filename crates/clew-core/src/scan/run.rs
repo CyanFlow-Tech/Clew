@@ -27,6 +27,7 @@ pub struct ScanStats {
     pub classes: usize,
     pub functions: usize,
     pub imports: usize,
+    pub bindings: usize,
     pub entries_main_guard: usize,
     pub entries_pyproject: usize,
     pub entries_unresolved: usize,
@@ -64,6 +65,7 @@ pub fn scan_with(
     let mut third_party: HashMap<&str, bool> = HashMap::new();
     for m in &built.modules {
         repo::insert_module(&tx, project_id, m)?;
+        stats.bindings += m.bindings.len();
         third_party.insert(m.module.as_str(), m.is_third_party);
     }
 

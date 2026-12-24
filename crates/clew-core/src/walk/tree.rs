@@ -12,6 +12,7 @@ pub struct FileNode {
     pub path: String,
     pub is_third_party: bool,
     pub has_main_guard: bool,
+    pub has_body: Option<bool>,
     pub symbols: Vec<SymbolRow>,
 }
 
@@ -22,7 +23,7 @@ pub struct FileNode {
 /// 一条子查询，几千个符号就是几千次往返，切视图会卡住。
 pub fn tree(conn: &Connection, project_id: i64) -> rusqlite::Result<Vec<FileNode>> {
     let mut files_stmt = conn.prepare(
-        "SELECT module, path, is_third_party, has_main_guard
+        "SELECT module, path, is_third_party, has_main_guard, has_body
            FROM module
           WHERE project_id = ?1
           ORDER BY path",
@@ -35,6 +36,7 @@ pub fn tree(conn: &Connection, project_id: i64) -> rusqlite::Result<Vec<FileNode
                 path: path.trim_start_matches(r"\\?\").to_string(),
                 is_third_party: row.get::<_, i64>(2)? != 0,
                 has_main_guard: row.get::<_, i64>(3)? != 0,
+                has_body: row.get(4)?,
                 symbols: Vec::new(),
             })
         })?
@@ -80,6 +82,7 @@ pub fn tree(conn: &Connection, project_id: i64) -> rusqlite::Result<Vec<FileNode
                     path: module.replace('.', "/") + ".py",
                     is_third_party: false,
                     has_main_guard: false,
+                    has_body: None,
                     symbols: Vec::new(),
                 });
                 slot.insert(module.clone(), files.len() - 1);

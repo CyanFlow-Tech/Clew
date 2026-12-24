@@ -4,7 +4,7 @@ mod builder;
 mod calls;
 mod cards;
 mod classes;
-mod comments;
+pub(crate) mod comments;
 mod imports;
 mod resolve;
 mod types;

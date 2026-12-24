@@ -39,6 +39,10 @@ export function emitNode(rows, node, d) {
 }
 
 export function pushNested(rows, module, syms, depth) {
+  // 正文是文件的阅读入口，不写进函数索引，也不混入自动识别的入口列表。
+  if (store.spView === "all" && store.spFileByModule.get(module)?.has_body) {
+    rows.push({ kind: "sym", kindName: "body", module, depth, qual: "<body>", card: module + ":<body>" });
+  }
   const nested = nestSyms(syms);
   nested.tops.forEach((n) => emitNode(rows, n, depth));
 }
@@ -150,8 +154,7 @@ export function collectItems() {
     return items;
   }
   (store.spFiles || []).forEach(function (f) {
-    // 一条定义都没有的文件不进函数树
-    if (!f.symbols) return;
+    if (f.has_body === false && !f.symbols) return;
     items.push({
       module: f.module,
       path: f.path || f.module,
@@ -169,6 +172,7 @@ export function collectRows() {
     ids.forEach(function (id) {
       const p = splitId(id);
       const f = store.spFileByModule.get(p.module);
+      if (p.qualname === "<body>" && f?.has_body === false) return;
       const path = (f && f.path) || p.module.replace(/\./g, "/") + ".py";
       rows.push({
         kind: "entry",

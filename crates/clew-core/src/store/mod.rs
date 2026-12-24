@@ -63,7 +63,10 @@ fn init(conn: &Connection) -> Result<(), ClewError> {
 
     if found == 0 {
         tx.execute_batch(schema::DDL)?;
+        tx.execute_batch(schema::BINDINGS)?;
         for (table, column, sql) in [
+            ("module", "bindings_ready", schema::ADD_BINDINGS_READY),
+            ("module", "has_body", schema::ADD_HAS_BODY),
             ("symbol", "doc", schema::ADD_SYMBOL_DOC),
             ("card_line", "comment", schema::ADD_LINE_COMMENT),
         ] {
@@ -133,6 +136,7 @@ mod tests {
             "card_param",
             "class_base",
             "class_meta",
+            "global_binding",
             "import",
             "local_type",
             "module",
@@ -232,6 +236,26 @@ mod tests {
         let text = err.to_string();
         assert!(text.contains("结构版本"), "报错要说清是版本问题：{text}");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn v3_upgrade_keeps_files_and_defers_binding_extraction() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE module (
+                id INTEGER PRIMARY KEY, project_id INTEGER, module TEXT, path TEXT,
+                src_hash TEXT, is_third_party INTEGER, has_main_guard INTEGER
+             );
+             INSERT INTO module VALUES (1, 1, 'script', 'script.py', 'hash', 0, 0);
+             PRAGMA user_version = 3;",
+        ).unwrap();
+        init(&conn).unwrap();
+        let ready: bool = conn.query_row(
+            "SELECT bindings_ready FROM module WHERE module='script'", [], |r| r.get(0),
+        ).unwrap();
+        assert!(!ready);
+        assert_eq!(user_version(&conn).unwrap(), schema::VERSION);
+        conn.prepare("SELECT name FROM global_binding").unwrap();
     }
 
     /// 迁移脚本的条数必须正好覆盖 VERSION - 1 级。加版本忘了加脚本，

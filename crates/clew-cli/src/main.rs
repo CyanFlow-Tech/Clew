@@ -14,6 +14,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// 分页查看模块顶层代码、全局赋值位置或原始源码
+    Body {
+        project: PathBuf,
+        module: String,
+        #[arg(long, value_parser = ["outline", "statement", "bindings", "source"], default_value = "outline")]
+        view: String,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        /// statement 使用从 1 开始的正文序号，source 使用源码行号
+        #[arg(long, default_value_t = 1)]
+        line: usize,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
     /// List the entry points discovered for a project
     Entries {
         /// Project root
@@ -201,6 +215,18 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Command::Body { project, module, view, offset, line, db } => {
+            use clew_core::scan::body::{self, View};
+            let (conn, pid) = open_index(&project.canonicalize()?, db)?;
+            let view = match view.as_str() {
+                "source" => View::Source,
+                "statement" => View::Statement,
+                "bindings" => View::Bindings,
+                _ => View::Outline,
+            };
+            let page = body::page(&conn, pid, &module, view, offset, line)?;
+            println!("{}", serde_json::to_string(&page)?);
+        }
         Command::Entries { project, db } => cmd::entries(project, db)?,
         Command::Files { project, db } => cmd::files(project, db)?,
         Command::Symbols { project, module, db } => cmd::symbols(project, module, db)?,

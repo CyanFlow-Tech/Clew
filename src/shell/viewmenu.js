@@ -68,6 +68,16 @@ export function setView(id) {
 // 文件节点、类节点都是就地展开，所以节点里要能查到自己的定义
 export async function ensureSyms(module) {
   if (store.spCache.has(module)) return store.spCache.get(module);
+  const file = store.spFileByModule.get(module);
+  // 旧索引缺少正文标记，首次展开文件时补齐。
+  if (file && file.has_body == null) {
+    try {
+      const modules = await api.invoke("modules_with_body", { modules: [module] });
+      file.has_body = modules.includes(module);
+    } catch (err) {
+      window.__clewLog?.("module_body " + module + " 失败：" + err);
+    }
+  }
   try {
     const rows = await api.invoke("symbols_in", { module: module });
     store.spCache.set(module, rows || []);

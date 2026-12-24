@@ -1,5 +1,6 @@
 // app/workspace.js
 import { ensure } from "./data.js";
+import { desktopApi } from "./env.js";
 import { graph } from "./dom.js";
 import { card, placedEl, placedIds, store } from "./store.js";
 import { renderCard } from "./card.js";
@@ -109,7 +110,11 @@ export async function restoreWorkspace(snap) {
   });
   if (!ids.length) return false;
   // 按需模式先一次性把卡片取回来，取不到的卡就当它没了
-  await ensure(ids);
+  const suffix = ":<body>";
+  const modules = ids.filter(id => id.endsWith(suffix)).map(id => id.slice(0, -suffix.length));
+  const visible = modules.length ? await desktopApi.invoke("modules_with_body", { modules }) : [];
+  const bodies = new Set(visible.map(module => module + suffix));
+  await ensure(ids.filter(id => !id.endsWith(suffix) || bodies.has(id)));
   const alive = {};
   ids.forEach(function (id) {
     if (store.NODES[id]) alive[id] = true;
@@ -142,7 +147,7 @@ export async function restoreWorkspace(snap) {
   });
   if (!store.tabs.size) return false;
 
-  const active = snap.activeRoot && store.tabs.has(snap.activeRoot) ? snap.activeRoot : snap.tabs[0].root;
+  const active = store.tabs.has(snap.activeRoot) ? snap.activeRoot : store.tabs.keys().next().value;
   loadTab(active);
   return true;
 }

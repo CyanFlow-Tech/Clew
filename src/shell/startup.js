@@ -30,7 +30,8 @@ renderProjectButton();
     return;
   }
   // 命令行带了项目、或者上次开着的项目还活着，就直接进画布
-  if (store.currentPath && (window.__CLEW_ENTRIES__ || []).length) {
+  // 纯脚本可以没有自动入口，索引就绪后仍要让用户从文件树进入正文。
+  if (store.currentPath && bootInfo?.state === "ready") {
     hideWelcome();
     return;
   }

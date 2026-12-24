@@ -2,6 +2,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use clew_core::snapshot::CardsPayload;
+use clew_core::scan::body::{self, Page, View};
 use clew_core::snapshot;
 use clew_core::store::{repo, Conn};
 use clew_core::walk;
@@ -24,6 +25,49 @@ pub(crate) fn code(id: i64, state: State<'_, AppState>) -> Result<Vec<walk::Code
     let guard = index_guard(&state);
     let index = guard.as_ref().ok_or("还没有打开项目")?;
     walk::card_lines(index.mat.conn(), id).map_err(|e| e.to_string())
+}
+
+/// 只在取当前项目路径时持锁。正文读取、旧索引补齐和语法解析都在工作线程执行。
+async fn read_body<T: Send + 'static>(
+    state: State<'_, AppState>,
+    read: impl FnOnce(&clew_core::store::Conn, i64) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let root = {
+        let guard = index_guard(&state);
+        guard.as_ref().ok_or("还没有打开项目")?.root.clone()
+    };
+    let db = clew_core::space::db_path(&root);
+    tauri::async_runtime::spawn_blocking(move || {
+        let (conn, project) = clew_core::store::open_index(&db, &root)
+            .map_err(|e| e.to_string())?
+            .ok_or("项目索引已关闭")?;
+        read(&conn, project)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn modules_with_body(
+    modules: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    read_body(state, move |conn, project| {
+        body::available(conn, project, modules).map_err(|e| e.to_string())
+    }).await
+}
+
+#[tauri::command]
+pub(crate) async fn module_body(
+    module: String,
+    view: View,
+    offset: usize,
+    line: usize,
+    state: State<'_, AppState>,
+) -> Result<Page, String> {
+    read_body(state, move |conn, project| {
+        body::page(conn, project, &module, view, offset, line).map_err(|e| e.to_string())
+    }).await
 }
 
 /// One expansion step: the cards asked for, their outgoing call sites, and the

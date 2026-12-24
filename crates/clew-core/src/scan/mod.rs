@@ -1,3 +1,5 @@
+pub mod bindings;
+pub mod body;
 pub mod graph_build;
 pub mod materialize;
 pub mod progress;

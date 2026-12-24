@@ -5,7 +5,7 @@ use super::builder::Builder;
 use crate::utils::syntax::definition_of;
 use crate::utils::text;
 
-fn comments_in(root: Node<'_>, skip_nested: bool) -> Vec<Node<'_>> {
+pub(crate) fn comments_in(root: Node<'_>, skip_nested: bool) -> Vec<Node<'_>> {
     let mut pending = vec![root];
     let mut comments = Vec::new();
     while let Some(node) = pending.pop() {
