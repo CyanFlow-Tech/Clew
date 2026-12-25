@@ -5,7 +5,7 @@
 /// 改表结构时两件事一起做：`VERSION` 加一，`MIGRATIONS` 末尾追加一段
 /// “从上一版升到这一版”的 SQL。别直接改 `DDL` 里的列——`DDL` 只负责建全新库，
 /// 老用户的库不会因为 `CREATE TABLE IF NOT EXISTS` 而多出一列。
-pub const VERSION: i64 = 5;
+pub const VERSION: i64 = 6;
 
 /// 逐级迁移脚本：下标 0 是 v1 → v2，下标 1 是 v2 → v3，以此类推。
 pub const MIGRATIONS: &[&[&str]] = &[
@@ -13,6 +13,8 @@ pub const MIGRATIONS: &[&[&str]] = &[
     &[CLEAR_CARD_CACHE],
     &[BINDINGS, ADD_BINDINGS_READY],
     &[ADD_HAS_BODY],
+    // v5 可能把含条件调用的模块记成空正文，首次展开时重新判断。
+    &["UPDATE module SET has_body=NULL WHERE has_body=0;"],
 ];
 
 // NULL 表示尚未检查过的旧模块。

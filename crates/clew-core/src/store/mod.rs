@@ -239,6 +239,21 @@ mod tests {
     }
 
     #[test]
+    fn v5_defers_only_negative_body_flags() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE module (id INTEGER PRIMARY KEY, has_body INTEGER);
+             INSERT INTO module VALUES (1, 0), (2, 1), (3, NULL);
+             PRAGMA user_version = 5;",
+        ).unwrap();
+        init(&conn).unwrap();
+        let mut query = conn.prepare("SELECT has_body FROM module ORDER BY id").unwrap();
+        let flags = query.query_map([], |r| r.get::<_, Option<bool>>(0)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(flags, [None, Some(true), None]);
+    }
+
+    #[test]
     fn v3_upgrade_keeps_files_and_defers_binding_extraction() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(

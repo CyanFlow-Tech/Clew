@@ -77,6 +77,98 @@ run()
 }
 
 #[test]
+fn direct_calls_use_the_binding_at_the_call_site() {
+    let mut project = Project::new("shadow", "");
+    std::fs::write(project.root.join("helper.py"), "def run():\n    pass\n").unwrap();
+    project.scan(r#"run()
+from helper import run
+run()
+def run():
+    pass
+run()
+from helper import run
+run()
+run = run()
+run()
+from helper import run
+run()
+if flag:
+    run = other
+run()
+from helper import run
+del other
+run()
+del run
+run()
+"#);
+    let result = page(&project.db, 1, "example", View::Outline, 0, 1).unwrap();
+    let targets: Vec<_> = result.rows.iter()
+        .filter(|r| r.text.ends_with("run()"))
+        .map(|r| r.target.as_deref())
+        .collect();
+    assert_eq!(targets, [
+        None, Some("helper:run"), Some("example:run"), Some("helper:run"),
+        Some("helper:run"), None, Some("helper:run"), None,
+        Some("helper:run"), None,
+    ]);
+}
+
+#[test]
+fn import_aliases_and_local_definitions_survive_page_boundaries() {
+    let mut project = Project::new("aliases", "");
+    std::fs::write(project.root.join("helper.py"), "def run():\n    pass\n").unwrap();
+    let mut src = String::from("def go():\n    pass\nimport helper as h\n");
+    src.push_str(&"print(0)\n".repeat(80));
+    src.push_str("go()\nh.run()\nfrom helper import run as go\ngo()\nh = obj\nh.run()\n");
+    project.scan(&src);
+    let page = page(&project.db, 1, "example", View::Outline, 80, 1).unwrap();
+    let targets: Vec<_> = page.rows.iter().map(|r| r.target.as_deref()).collect();
+    assert_eq!(targets, [Some("example:go"), Some("helper:run"), Some("helper:run"), None, None]);
+}
+
+#[test]
+fn imports_are_context_for_visible_branches_only() {
+    let project = Project::new("branch-imports", r#"import os
+if TYPE_CHECKING:
+    import typing
+try:
+    import optional  # backend
+except ImportError:
+    optional = None
+if flag:
+    value = 1
+else:
+    import fallback
+try:
+    import ignored
+except ImportError:
+    pass
+"#);
+    let body = page(&project.db, 1, "example", View::Outline, 0, 1).unwrap();
+    let lines: Vec<_> = body.rows.iter().map(|r| (r.text.as_str(), r.indent)).collect();
+    assert_eq!(lines, [
+        ("try:", 0), ("import optional", 1), ("except ImportError:", 0), ("optional = None", 1),
+        ("if flag:", 0), ("value = 1", 1), ("else:", 0), ("import fallback", 1),
+    ]);
+    assert_eq!(body.rows[1].notes[0].text, "# backend");
+    assert!(body.rows[3].assignment);
+}
+
+#[test]
+fn header_calls_keep_otherwise_empty_blocks_visible() {
+    let mut project = Project::new("header", "if initialize():\n    import plugin\n");
+    assert!(project.has_body());
+    let body = page(&project.db, 1, "example", View::Outline, 0, 1).unwrap();
+    assert_eq!(body.rows[0].text, "if initialize():");
+    assert_eq!(body.rows[1].text, "import plugin");
+    project.scan("for item in load():\n    pass\nwith lock:\n    import plugin\n");
+    let body = page(&project.db, 1, "example", View::Outline, 0, 1).unwrap();
+    assert_eq!(body.rows.len(), 4);
+    project.scan("if TYPE_CHECKING:\n    import plugin\n");
+    assert!(!project.has_body());
+}
+
+#[test]
 fn pure_script_and_long_unicode_literal_are_paged_without_loss() {
     let literal = format!("text = '{}'", "你好".repeat(42000));
     let source = format!("{}\n{}", literal, "print(text)\n".repeat(85));

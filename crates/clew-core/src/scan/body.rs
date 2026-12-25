@@ -1,5 +1,6 @@
 //! 模块正文单独读取。翻页不物化函数、依赖文件或调用图，也不占用函数卡片缓存。
 mod layout;
+mod links;
 mod outline;
 
 pub(crate) use layout::has_body;
@@ -149,7 +150,13 @@ pub fn page(
         let stmt = line.checked_sub(1).and_then(|i| statements.get(i)).context("语句不存在")?;
         return Ok(outline::detail(&src, stmt, offset));
     }
-    let rows = outline::rows(conn, project, module, &src, &statements, offset)?;
+    let reader = super::graph_build::ImportReader {
+        src: src.as_bytes(),
+        module,
+        is_package: std::path::Path::new(&path).ends_with("__init__.py"),
+    };
+    let mut links = links::Links::new(conn, project, reader, root);
+    let rows = outline::rows(&mut links, &src, &statements, offset)?;
     let mut page = Page::from_rows(rows);
     if offset == 0 {
         let shown: usize = page.rows.iter().map(|row| 1 + row.continuation.len()).sum();

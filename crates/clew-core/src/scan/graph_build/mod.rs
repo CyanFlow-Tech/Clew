@@ -11,4 +11,6 @@ mod types;
 
 pub use build::build_with;
 pub use builder::Builder;
+pub(crate) use imports::ImportReader;
+pub(crate) use types::ImportInfo;
 pub use types::{Built, ClassMeta, ImportMeta, ModuleMeta, SymbolMeta};

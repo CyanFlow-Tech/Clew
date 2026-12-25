@@ -74,11 +74,15 @@ pub(super) fn standalone(src: &[u8], note: Node) -> bool {
     src[start - note.start_position().column..start].iter().all(u8::is_ascii_whitespace)
 }
 
+// 导入和 pass 能补全分支，但单独出现时不构成模块正文。
+fn context_only(kind: &str) -> bool {
+    matches!(kind, "import_statement" | "import_from_statement" | "pass_statement")
+}
+
 fn hidden(node: Node) -> bool {
     match node.kind() {
-        "import_statement" | "import_from_statement" | "future_import_statement"
-        | "function_definition" | "class_definition" | "decorated_definition"
-        | "pass_statement" => true,
+        "future_import_statement" | "function_definition" | "class_definition"
+        | "decorated_definition" => true,
         "expression_statement" => node.named_child(0).is_some_and(|expr| {
             matches!(expr.kind(), "string" | "concatenated_string")
                 && !contains_interpolation(expr)
@@ -95,11 +99,36 @@ fn contains_interpolation(node: Node) -> bool {
     })
 }
 
+// 条件或迭代器可能执行调用；with 即使只接收变量也会进入上下文管理器。
+fn header_runs(node: Node) -> bool {
+    if node.kind() == "with_statement" {
+        return true;
+    }
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .take_while(|n| !matches!(n.kind(), ":" | "block"))
+        .any(has_effect)
+}
+
+fn has_effect(node: Node) -> bool {
+    match node.kind() {
+        "call" | "await" | "named_expression" => true,
+        "lambda" => false,
+        _ => {
+            let mut cursor = node.walk();
+            node.named_children(&mut cursor).any(has_effect)
+        }
+    }
+}
+
 /// 未传入正文时，找到第一条可见语句即可结束扫描。
 fn walk<'a>(src: &[u8], node: Node<'a>, indent: usize, mut body: Option<&mut Body<'a>>) -> bool {
     let compound = is_compound(node.kind());
     let guard = indent == 0 && is_main_guard(src, node);
-    let mut found = false;
+    let mut found = compound && !guard && header_runs(node);
+    if found && body.is_none() {
+        return true;
+    }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         let kind = child.kind();
@@ -114,7 +143,13 @@ fn walk<'a>(src: &[u8], node: Node<'a>, indent: usize, mut body: Option<&mut Bod
         if compound && kind != "block" && !is_clause(kind) {
             continue;
         }
-        if hidden(child) || (guard && kind == "block") {
+        if indent > 0 && context_only(kind) {
+            if let Some(out) = body.as_deref_mut() {
+                out.push(child, indent);
+            }
+            continue;
+        }
+        if context_only(kind) || hidden(child) || (guard && kind == "block") {
             if let Some(out) = body.as_deref_mut() {
                 out.boundary();
             }
@@ -123,7 +158,7 @@ fn walk<'a>(src: &[u8], node: Node<'a>, indent: usize, mut body: Option<&mut Bod
         let visible = if kind == "block" {
             walk(src, child, indent + 1, body.as_deref_mut())
         } else if is_compound(kind) {
-            // 空分支不留孤立的语句头。入口的 else 分支仍在模块作用域中。
+            // 先收集各分支，再由最外层语句统一决定是否保留其中的导入。
             let start = body.as_ref().map_or(0, |out| out.rows.len());
             if let Some(out) = body.as_deref_mut() {
                 out.push(child, indent);
@@ -131,8 +166,11 @@ fn walk<'a>(src: &[u8], node: Node<'a>, indent: usize, mut body: Option<&mut Bod
             let populated = walk(src, child, indent, body.as_deref_mut());
             if !populated {
                 if let Some(out) = body.as_deref_mut() {
-                    out.rows.truncate(start);
-                    out.boundary();
+                    let outer = indent == 0 && !is_clause(kind);
+                    if outer || out.rows.len() == start + 1 {
+                        out.rows.truncate(start);
+                        out.boundary();
+                    }
                 }
             }
             populated

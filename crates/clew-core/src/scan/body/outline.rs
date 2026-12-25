@@ -1,17 +1,14 @@
 //! 模块正文按语句预览，多行表达式按需展开。
-use rusqlite::{Connection, OptionalExtension, params};
 use tree_sitter::Node;
 
 use super::layout::{Statement, standalone};
 use super::{Note, PAGE_SIZE, Page, Row, prefix};
-use crate::card::CardId;
+use super::links::Links;
 use crate::scan::{bindings, graph_build::comments::comments_in};
 use crate::utils::syntax::is_compound;
 
 pub(super) fn rows(
-    conn: &Connection,
-    project: i64,
-    module: &str,
+    links: &mut Links,
     src: &str,
     statements: &[Statement],
     offset: usize,
@@ -26,7 +23,7 @@ pub(super) fn rows(
             names.clear();
             bindings::collect_statement(src.as_bytes(), node, &mut names);
             row.assignment = !names.is_empty();
-            row.target = direct_call(conn, project, module, src, node)?;
+            row.target = links.target(node)?;
         }
         if !stmt.notes.is_empty() {
             let mut notes = Vec::new();
@@ -187,82 +184,4 @@ fn statement_lines(src: &str, stmt: &Statement, offset: usize, chunk: bool) -> P
         }
     }
     Page::from_rows(rows)
-}
-
-/// 只给直接调用和赋值右侧的调用提供跳转。不执行 Python，也不按同名方法猜测。
-fn direct_call(
-    conn: &Connection,
-    project: i64,
-    module: &str,
-    src: &str,
-    stmt: Node,
-) -> rusqlite::Result<Option<String>> {
-    let mut expr = stmt.named_child(0);
-    while let Some(node) = expr {
-        expr = match node.kind() {
-            "assignment" | "augmented_assignment" => node.child_by_field_name("right"),
-            "await" | "parenthesized_expression" => node.named_child(0),
-            "call" => {
-                let Some(callee) = node.child_by_field_name("function") else {
-                    break;
-                };
-                let text = &src[callee.byte_range()];
-                let (receiver, name) = match callee.kind() {
-                    "identifier" => (None, text),
-                    "attribute" => match text.split_once('.') {
-                        Some((base, attr)) if !attr.contains('.') => (Some(base), attr),
-                        _ => break,
-                    },
-                    _ => break,
-                };
-                return lookup(conn, project, module, receiver, name, stmt.start_byte());
-            }
-            _ => break,
-        }
-    }
-    Ok(None)
-}
-
-fn lookup(
-    conn: &Connection,
-    project: i64,
-    module: &str,
-    receiver: Option<&str>,
-    name: &str,
-    before: usize,
-) -> rusqlite::Result<Option<String>> {
-    let local = receiver.unwrap_or(name);
-    // 顶层语句立即执行，后面的定义不能作为前面调用的目标。遇到重绑定就放弃推断。
-    let mut rebound = conn.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM global_binding b JOIN module m ON b.module_id=m.id
-         WHERE m.project_id=?1 AND m.module=?2 AND b.name=?3 AND b.start_byte < ?4)",
-    )?;
-    let args = params![project, module, local, before as i64];
-    if rebound.query_row(args, |r| r.get::<_, bool>(0))? {
-        return Ok(None);
-    }
-
-    let mut import = conn.prepare_cached(
-        "SELECT source_module, orig, is_module_import FROM import
-         WHERE project_id=?1 AND module=?2 AND local=?3",
-    )?;
-    let imported: Option<(String, String, bool)> = import
-        .query_row(params![project, module, local], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })
-        .optional()?;
-    let (owner, target) = match (receiver, imported) {
-        (None, None) => (module.to_string(), name.to_string()),
-        (None, Some((from, orig, false))) => (from, orig),
-        (Some(_), Some((from, _, true))) => (from, name.to_string()),
-        _ => return Ok(None),
-    };
-    let mut symbol = conn.prepare_cached(
-        "SELECT 1 FROM symbol WHERE project_id=?1 AND module=?2 AND qualname=?3
-         AND kind IN ('function','class') AND (module<>?4 OR body_start<?5)",
-    )?;
-    let args = params![project, owner, target, module, before as i64];
-    symbol
-        .query_row(args, |_| Ok(CardId::new(&owner, &target).into_string()))
-        .optional()
 }
